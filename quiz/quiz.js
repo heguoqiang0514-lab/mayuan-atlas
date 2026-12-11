@@ -63,11 +63,40 @@
   }
 
   async function boot() {
-    const data = await fetchJson("../data/quiz.json", 4);
-    state.all = data.questions || [];
+    const point = params.get("point");
+    const chapter = (params.get("chapter") || "").toUpperCase() || (point ? point.slice(0, 3).toUpperCase() : "");
+    setLoading(chapter ? "题目加载中…" : "题库加载中…");
+    let questions = [];
+    if (chapter) {
+      questions = await loadChapter(chapter);
+    } else {
+      questions = await loadAllChapters();
+    }
+    state.all = questions;
     buildScope();
     buildList();
     render();
+  }
+
+  function setLoading(msg) {
+    const view = $("#quizView");
+    if (view) view.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+  }
+
+  async function loadChapter(chapter) {
+    const data = await fetchJson(`../data/quiz/${chapter}.json`, 4);
+    return data.questions || [];
+  }
+
+  async function loadAllChapters() {
+    const manifest = await fetchJson("../data/quiz/manifest.json", 3);
+    const chapters = (manifest.chapters || []).map((c) => c.code);
+    const out = [];
+    for (let i = 0; i < chapters.length; i++) {
+      setLoading(`加载题库 ${i + 1} / ${chapters.length}：${chapters[i]}`);
+      out.push(...(await loadChapter(chapters[i])));
+    }
+    return out;
   }
 
   function buildScope() {

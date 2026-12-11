@@ -9,12 +9,13 @@
 
   const state = {
     atlas: null,
-    quiz: null,
     forms: {},
     chapters: [],
     points: [],
     pointMap: new Map(),
-    questionIndex: [],
+    questionIndex: null,
+    indexPromise: null,
+    quizChapters: new Map(),
     formFilter: new Set(),
     searchTimer: 0,
   };
@@ -56,23 +57,43 @@
   }
 
   async function boot() {
-    const [atlas, quiz, build] = await Promise.all([
+    const [atlas, build] = await Promise.all([
       fetchJson("data/atlas.json", 4),
-      fetchJson("data/quiz.json", 4).catch(() => ({ questions: [] })),
       fetch("build-info.json").then((r) => r.json()).catch(() => null),
     ]);
     state.atlas = atlas;
-    state.quiz = quiz;
     for (const f of atlas.meta.forms) state.forms[f.key] = f;
     state.chapters = atlas.chapters;
     state.points = atlas.points;
     for (const p of atlas.points) state.pointMap.set(p.code, p);
-    state.questionIndex = atlas.questionIndex || [];
     if (build) {
       $("#buildInfo").textContent = `构建 ${build.builtAt || ""} · ${atlas.meta.stats.points} 点 / ${atlas.meta.stats.questions} 题`;
     }
     bindGlobal();
     route();
+  }
+
+  function ensureIndex() {
+    if (state.questionIndex) return Promise.resolve(state.questionIndex);
+    if (!state.indexPromise) {
+      state.indexPromise = fetchJson("data/index.json", 4)
+        .then((d) => (state.questionIndex = d.questions || []))
+        .finally(() => { state.indexPromise = null; });
+    }
+    return state.indexPromise;
+  }
+
+  function ensureQuizChapter(chapter) {
+    if (!state.quizChapters.has(chapter)) {
+      const promise = fetchJson(`data/quiz/${chapter}.json`, 4)
+        .then((d) => d.questions || [])
+        .catch((err) => {
+          state.quizChapters.delete(chapter);
+          throw err;
+        });
+      state.quizChapters.set(chapter, promise);
+    }
+    return state.quizChapters.get(chapter);
   }
 
   function bindGlobal() {
@@ -130,7 +151,7 @@
   }
 
   /* ---------------- search ---------------- */
-  function doSearch(q) {
+  async function doSearch(q) {
     q = q.trim();
     const box = $("#searchResults");
     if (!q) {
@@ -141,11 +162,20 @@
     const ptHits = state.points
       .filter((p) => (p.code + " " + p.name + " " + p.gist + " " + (p.keywords || []).join(" ")).toLowerCase().includes(norm))
       .slice(0, 6);
-    const qHits = state.questionIndex
+    box.innerHTML = `<div class="sr-empty">搜索中…</div>`;
+    box.hidden = false;
+    let idx = [];
+    try {
+      idx = await ensureIndex();
+    } catch {
+      idx = [];
+    }
+    if ($("#search").value.trim() !== q) return;
+    const qHits = idx
       .filter((x) => x.stem.toLowerCase().includes(norm))
       .slice(0, 6);
     if (!ptHits.length && !qHits.length) {
-      box.innerHTML = `<div class="sr-empty">没有找到「${esc(q)}」</div>`;
+      box.innerHTML = `<div class="sr-empty">没有找到「${esc(q)}」${idx.length ? "" : "（题目索引暂不可用）"}</div>`;
       box.hidden = false;
       return;
     }
@@ -167,13 +197,19 @@
     box.hidden = false;
   }
 
-  function renderSearch(q) {
+  async function renderSearch(q) {
     const norm = q.toLowerCase();
     const ptHits = state.points.filter((p) => (p.code + " " + p.name + " " + p.gist).toLowerCase().includes(norm));
-    const qHits = state.questionIndex.filter((x) => x.stem.toLowerCase().includes(norm)).slice(0, 100);
+    let idx = [];
+    try {
+      idx = await ensureIndex();
+    } catch {
+      idx = [];
+    }
+    const qHits = idx.filter((x) => x.stem.toLowerCase().includes(norm)).slice(0, 100);
     $("#view").innerHTML = `
       <div class="crumbs"><a href="#/home">章节地图</a> / 搜索</div>
-      <div class="section-head"><h2>“${esc(q)}” 的结果</h2><span class="sub">${ptHits.length} 个知识点 · ${qHits.length} 道题</span><span class="line"></span></div>
+      <div class="section-head"><h2>“${esc(q)}” 的结果</h2><span class="sub">${ptHits.length} 个知识点 · ${qHits.length} 道题${idx.length ? "" : " · 题目索引暂不可用"}</span><span class="line"></span></div>
       <div class="chapter-grid">
         ${ptHits
           .map(
@@ -397,8 +433,9 @@
     const p = state.pointMap.get(code);
     if (!p) return renderHome();
     const ch = chapterByCode(p.chapter);
-    const qs = (state.quiz?.questions || []).filter((q) => q.point === code && !q.dupOf);
-    const typeCounts = qs.reduce((acc, q) => ((acc[q.type] = (acc[q.type] || 0) + 1), acc), {});
+    const total = p.questionCount || 0;
+    const uniq = p.uniqueQuestionCount || 0;
+    const typeCounts = p.types || {};
     $("#view").innerHTML = `
       <div class="crumbs"><a href="#/home">章节地图</a> / <a href="#/chapter/${p.chapter}">${esc(ch?.name || p.chapter)}</a> / ${p.code}</div>
       <section class="point-hero" style="--ch-accent:${ch?.accent || "#b91c1c"}">
@@ -410,7 +447,7 @@
         <h1>${esc(p.name)}</h1>
         <div class="p-gist">${esc(p.gist)}</div>
         <div class="p-links">
-          <a class="btn primary" href="quiz/?point=${p.code}">刷本知识点 ${qs.length} 题</a>
+          <a class="btn primary" href="quiz/?point=${p.code}">刷本知识点 ${uniq || total} 题</a>
           <a class="btn" href="#/network">在逻辑网络中查看</a>
           <span class="muted" style="align-self:center">教材：${esc(p.textbook || "")}</span>
         </div>
@@ -439,17 +476,17 @@
         </div>
         <div class="panel">
           <h3>题目分布</h3>
-          <p class="muted">共 ${qs.length} 道题${p.uniqueQuestionCount && p.uniqueQuestionCount !== qs.length ? `（去重后 ${p.uniqueQuestionCount} 道）` : ""}：${Object.entries(typeCounts).map(([k, v]) => `${TYPE_LABEL[k] || k} ${v}`).join(" · ") || "暂无"}</p>
+          <p class="muted">共 ${total} 道题${uniq && uniq !== total ? `（去重后 ${uniq} 道）` : ""}：${Object.entries(typeCounts).map(([k, v]) => `${TYPE_LABEL[k] || k} ${v}`).join(" · ") || "暂无"}</p>
           <p class="muted">逻辑形式为「${esc(formMeta(p.form).label)}」：${esc(formMeta(p.form).desc || "")}。题目归到本点后，选项顺序保持原卷，答案以下方题库为准。</p>
-          ${qs.length === 0 ? `<p class="muted" style="color:#b45309">本题库没有收录到这一点的直接题目；可对照前后知识点练习。</p>` : ""}
+          ${total === 0 ? `<p class="muted" style="color:#b45309">本题库没有收录到这一点的直接题目；可对照前后知识点练习。</p>` : ""}
         </div>
       </div>
 
-      <div class="section-head"><h2>关联题目</h2><span class="sub">${qs.length} 道 · 先自己做，再展开答案</span><span class="line"></span></div>
+      <div class="section-head"><h2>关联题目</h2><span class="sub">${uniq} 道 · 先自己做，再展开答案</span><span class="line"></span></div>
       <div class="q-list" id="qList">
-        ${qs.slice(0, 12).map((q) => questionItem(q)).join("") || `<div class="empty">暂无关联题目</div>`}
+        <div class="empty">题目加载中…</div>
       </div>
-      ${qs.length > 12 ? `<p class="muted" style="margin-top:10px">仅显示前 12 道，完整题目请进入 <a href="quiz/?point=${p.code}" style="color:var(--red)">刷题页</a>。</p>` : ""}
+      ${uniq > 12 ? `<p class="muted" style="margin-top:10px">仅显示前 12 道，完整题目请进入 <a href="quiz/?point=${p.code}" style="color:var(--red)">刷题页</a>。</p>` : ""}
     `;
     $("#qList").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-toggle-answer]");
@@ -459,6 +496,26 @@
         btn.textContent = box.classList.contains("hidden") ? "显示答案" : "收起答案";
       }
     });
+    loadPointQuestions(p);
+  }
+
+  async function loadPointQuestions(p) {
+    const list = $("#qList");
+    if (!list) return;
+    try {
+      const questions = await ensureQuizChapter(p.chapter);
+      if (!list.isConnected) return;
+      const qs = questions.filter((q) => q.point === p.code && !q.dupOf);
+      if (!qs.length) {
+        list.innerHTML = `<div class="empty">暂无关联题目</div>`;
+        return;
+      }
+      list.innerHTML = qs.slice(0, 12).map((q) => questionItem(q)).join("");
+    } catch (e) {
+      if (!list.isConnected) return;
+      list.innerHTML = `<div class="empty">题目加载失败：${esc(e.message)}<br/><br/><button class="small-btn" id="retryPointQs">重试</button></div>`;
+      $("#retryPointQs")?.addEventListener("click", () => loadPointQuestions(p));
+    }
   }
 
   function questionItem(q) {
