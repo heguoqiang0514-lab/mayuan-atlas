@@ -47,8 +47,23 @@
     return `<span class="badge" style="color:#7a5c2e;background:rgba(122,92,46,.08);border-color:rgba(122,92,46,.25)">${esc(t)}</span>`;
   }
 
+  async function fetchJson(url, tries = 4) {
+    let lastErr;
+    for (let i = 0; i < tries; i++) {
+      try {
+        const r = await fetch(i === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}r=${Date.now()}`, { cache: "no-store" });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return await r.json();
+      } catch (e) {
+        lastErr = e;
+        await new Promise((res) => setTimeout(res, 450 * (i + 1)));
+      }
+    }
+    throw lastErr;
+  }
+
   async function boot() {
-    const data = await fetch("../data/quiz.json").then((r) => r.json());
+    const data = await fetchJson("../data/quiz.json", 4);
     state.all = data.questions || [];
     buildScope();
     buildList();
@@ -441,6 +456,6 @@
 
   boot().catch((e) => {
     console.error(e);
-    $("#quizView").innerHTML = `<div class="empty">题库加载失败：${esc(e.message)}<br/>请通过 HTTP 服务打开（不要直接双击 HTML）。</div>`;
+    $("#quizView").innerHTML = `<div class="empty">题库加载失败：${esc(e.message)}<br/>请检查网络后重试（GitHub Pages 在部分网络下会间歇性重置）。<br/><br/><button class="small-btn" onclick="location.reload()">重新加载</button></div>`;
   });
 })();
