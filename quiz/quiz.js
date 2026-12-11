@@ -1,4 +1,4 @@
-/* 马原刷题页：按知识点 / 章节练习，客观题自动判分 */
+﻿/* 马原刷题页：按知识点 / 章节练习，客观题自动判分 */
 (() => {
   "use strict";
 
@@ -51,7 +51,7 @@
     let lastErr;
     for (let i = 0; i < tries; i++) {
       try {
-        const r = await fetch(i === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}r=${Date.now()}`, { cache: "no-store" });
+        const r = await fetch(i === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}r=${Date.now()}`, i === 0 ? undefined : { cache: "no-store" });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return await r.json();
       } catch (e) {
@@ -488,3 +488,4 @@
     $("#quizView").innerHTML = `<div class="empty">题库加载失败：${esc(e.message)}<br/>请检查网络后重试（GitHub Pages 在部分网络下会间歇性重置）。<br/><br/><button class="small-btn" onclick="location.reload()">重新加载</button></div>`;
   });
 })();
+

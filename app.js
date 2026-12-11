@@ -1,4 +1,4 @@
-/* 马原知识图谱 · 前端（章节地图 / 知识点 / 逻辑网络 / 形式矩阵 / 搜索） */
+﻿/* 马原知识图谱 · 前端（章节地图 / 知识点 / 逻辑网络 / 形式矩阵 / 搜索） */
 (() => {
   "use strict";
 
@@ -45,7 +45,7 @@
     let lastErr;
     for (let i = 0; i < tries; i++) {
       try {
-        const r = await fetch(i === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}r=${Date.now()}`, { cache: "no-store" });
+        const r = await fetch(i === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}r=${Date.now()}`, i === 0 ? undefined : { cache: "no-store" });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return await r.json();
       } catch (e) {
@@ -993,3 +993,4 @@
     $("#view").innerHTML = `<div class="empty">数据加载失败：${esc(err.message)}<br/>请检查网络后重试（GitHub Pages 在部分网络下会间歇性重置）。<br/><br/><button class="small-btn" onclick="location.reload()">重新加载</button></div>`;
   });
 })();
+
