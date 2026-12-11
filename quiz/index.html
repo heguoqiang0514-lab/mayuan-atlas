@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>刷题 · 马原知识图谱</title>
+  <meta name="description" content="马原按知识点刷题：单选、多选、判断自动判分，支持只看错题与本地进度。" />
+  <meta property="og:title" content="马原刷题 · 按知识点练习" />
+  <meta property="og:description" content="1441 道题按 137 个知识点聚合，单选/多选/判断自动判分。" />
+  <meta property="og:image" content="../share.jpg" />
+  <meta name="theme-color" content="#b91c1c" />
+  <link rel="icon" href="../favicon.svg" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="../index.html#/home">
+        <span class="brand-mark">马</span>
+        <span class="brand-text"><strong>马原刷题</strong><small>按知识点 · 逻辑形式</small></span>
+      </a>
+      <nav class="nav">
+        <a href="../index.html#/home">章节地图</a>
+        <a href="../index.html#/network">逻辑网络</a>
+        <a href="../index.html#/matrix">形式矩阵</a>
+        <a href="index.html" class="active" data-nav="quiz">刷题</a>
+      </nav>
+      <div class="search-wrap" style="visibility:hidden"></div>
+    </header>
+
+    <main class="view" id="quizView">
+      <div class="empty">题目加载中…</div>
+    </main>
+
+    <footer class="footer">
+      <span>答案来自原题库；知识点归属为本地整理</span>
+      <span><a href="../index.html#/home" style="color:var(--red)">返回知识地图</a></span>
+    </footer>
+  </div>
+  <script src="quiz.js"></script>
+</body>
+</html>

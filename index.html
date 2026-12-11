@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>马原知识图谱 · 概念逻辑形式</title>
+  <meta name="description" content="把《马原1455题库整理》整理成 137 个原子知识点的概念逻辑地图：定义 / 原理 / 规律 / 关系 / 性质 / 方法 / 判断，按知识点刷题，含核心—限制—性质三段阐述。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="马原知识图谱 · 137 个知识点 / 1441 道题" />
+  <meta property="og:description" content="一章一图，一点一卡：定义、原理、规律、关系、性质、方法、判断七种逻辑形式；1441 道题按知识点聚合，点开就能刷。" />
+  <meta property="og:image" content="share.jpg" />
+  <meta name="theme-color" content="#b91c1c" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="icon" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="#/home">
+        <span class="brand-mark">马</span>
+        <span class="brand-text">
+          <strong>马原知识图谱</strong>
+          <small>概念 · 逻辑形式 · 题库</small>
+        </span>
+      </a>
+      <nav class="nav" id="nav">
+        <a href="#/home" data-nav="home">章节地图</a>
+        <a href="#/network" data-nav="network">逻辑网络</a>
+        <a href="#/matrix" data-nav="matrix">形式矩阵</a>
+        <a href="quiz/" data-nav="quiz">刷题</a>
+      </nav>
+      <div class="search-wrap">
+        <input id="search" type="search" placeholder="搜索知识点、编号或题干…  /" autocomplete="off" />
+        <kbd>/</kbd>
+        <div class="search-results" id="searchResults" hidden></div>
+      </div>
+    </header>
+
+    <main id="view" class="view"></main>
+
+    <footer class="footer">
+      <span>数据源：《马原1455题库整理.pdf》· 本地整理</span>
+      <span id="buildInfo"></span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
