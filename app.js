@@ -1,4 +1,4 @@
-﻿/* 马原知识图谱 · 前端（章节地图 / 知识点 / 逻辑网络 / 形式矩阵 / 搜索） */
+/* 马原知识图谱 · 前端（章节地图 / 知识点 / 逻辑网络 / 形式矩阵 / 搜索） */
 (() => {
   "use strict";
 
@@ -8,9 +8,12 @@
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   const state = {
-    atlas: null,
+    meta: null,
     forms: {},
     chapters: [],
+    pointNames: {},
+    atlas: null,
+    atlasPromise: null,
     points: [],
     pointMap: new Map(),
     questionIndex: null,
@@ -57,20 +60,46 @@
   }
 
   async function boot() {
-    const [atlas, build] = await Promise.all([
-      fetchJson("data/atlas.json", 4),
-      fetch("build-info.json").then((r) => r.json()).catch(() => null),
-    ]);
-    state.atlas = atlas;
-    for (const f of atlas.meta.forms) state.forms[f.key] = f;
-    state.chapters = atlas.chapters;
-    state.points = atlas.points;
-    for (const p of atlas.points) state.pointMap.set(p.code, p);
-    if (build) {
-      $("#buildInfo").textContent = `构建 ${build.builtAt || ""} · ${atlas.meta.stats.points} 点 / ${atlas.meta.stats.questions} 题`;
-    }
+    await ensureMeta();
+    fetch("build-info.json")
+      .then((r) => r.json())
+      .then((build) => {
+        if (build) $("#buildInfo").textContent = `构建 ${build.builtAt || ""} · ${state.meta.stats.points} 点 / ${state.meta.stats.questions} 题`;
+      })
+      .catch(() => {});
     bindGlobal();
     route();
+    const hash = location.hash.replace(/^#\/?/, "") || "home";
+    if (hash === "home") ensureAtlas().catch(() => {});
+  }
+
+  function ensureMeta() {
+    if (state.meta) return Promise.resolve(state.meta);
+    return fetchJson("data/meta.json", 4).then((doc) => {
+      state.meta = doc.meta;
+      state.chapters = doc.chapters || [];
+      state.pointNames = doc.pointNames || {};
+      for (const f of state.meta.forms) state.forms[f.key] = f;
+      return state.meta;
+    });
+  }
+
+  function ensureAtlas() {
+    if (state.atlas) return Promise.resolve(state.atlas);
+    if (!state.atlasPromise) {
+      state.atlasPromise = fetchJson("data/atlas.json", 4)
+        .then((atlas) => {
+          state.atlas = atlas;
+          state.points = atlas.points || [];
+          for (const p of state.points) state.pointMap.set(p.code, p);
+          return atlas;
+        })
+        .catch((err) => {
+          state.atlasPromise = null;
+          throw err;
+        });
+    }
+    return state.atlasPromise;
   }
 
   function ensureIndex() {
@@ -137,11 +166,29 @@
   }
 
   /* ---------------- router ---------------- */
-  function route() {
+  async function route() {
+    const expected = location.hash;
     const hash = location.hash.replace(/^#\/?/, "") || "home";
     const [routeName, arg] = hash.split("/");
     $$("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.nav === (routeName === "quiz" ? "quiz" : routeName)));
+    if (!state.meta) {
+      try {
+        await ensureMeta();
+      } catch (err) {
+        $("#view").innerHTML = `<div class="empty">页面数据加载失败：${esc(err.message)}<br/><br/><button class="small-btn" onclick="location.reload()">重新加载</button></div>`;
+        return;
+      }
+    }
     if (routeName === "home") return renderHome();
+    if (!state.atlas) $("#view").innerHTML = `<div class="empty">知识点加载中…</div>`;
+    try {
+      await ensureAtlas();
+    } catch (err) {
+      if (location.hash !== expected) return;
+      $("#view").innerHTML = `<div class="empty">知识点数据加载失败：${esc(err.message)}<br/><br/><button class="small-btn" onclick="location.reload()">重新加载</button></div>`;
+      return;
+    }
+    if (location.hash !== expected) return;
     if (routeName === "chapter") return renderChapter(arg);
     if (routeName === "point") return renderPoint(arg);
     if (routeName === "network") return renderNetwork();
@@ -159,11 +206,15 @@
       return;
     }
     const norm = q.toLowerCase();
-    const ptHits = state.points
-      .filter((p) => (p.code + " " + p.name + " " + p.gist + " " + (p.keywords || []).join(" ")).toLowerCase().includes(norm))
-      .slice(0, 6);
     box.innerHTML = `<div class="sr-empty">搜索中…</div>`;
     box.hidden = false;
+    let pts = state.points;
+    if (!pts.length) {
+      try { pts = (await ensureAtlas()).points || []; } catch { pts = []; }
+    }
+    const ptHits = pts
+      .filter((p) => (p.code + " " + p.name + " " + p.gist + " " + (p.keywords || []).join(" ")).toLowerCase().includes(norm))
+      .slice(0, 6);
     let idx = [];
     try {
       idx = await ensureIndex();
@@ -236,7 +287,7 @@
 
   /* ---------------- home ---------------- */
   function renderHome() {
-    const m = state.atlas.meta;
+    const m = state.meta;
     const s = m.stats;
     const forms = m.forms;
     $("#view").innerHTML = `
@@ -301,13 +352,22 @@
         </div>
       </div>
     `;
-    $("#formLegend").addEventListener("click", (e) => {
+    $("#formLegend").addEventListener("click", async (e) => {
       const b = e.target.closest(".form-chip");
       if (!b) return;
       const key = b.dataset.form;
       if (state.formFilter.has(key)) state.formFilter.delete(key);
       else state.formFilter.add(key);
       $$("#formLegend .form-chip").forEach((x) => x.classList.toggle("active", state.formFilter.has(x.dataset.form)));
+      if (!state.formFilter.size) return renderFormIndex();
+      const box = $("#formIndex");
+      if (box) box.innerHTML = `<div class="empty">知识点加载中…</div>`;
+      try {
+        await ensureAtlas();
+      } catch (err) {
+        if (box) box.innerHTML = `<div class="empty">知识点加载失败：${esc(err.message)}</div>`;
+        return;
+      }
       renderFormIndex();
     });
     $("#shareBtn")?.addEventListener("click", shareSite);
@@ -396,7 +456,7 @@
         </div>
       </section>
       <div class="form-legend" id="chForms" style="margin-bottom:18px">
-        ${state.atlas.meta.forms
+        ${state.meta.forms
           .map(
             (f) => `<button class="form-chip ${state.formFilter.has(f.key) ? "active" : ""}" data-form="${f.key}"><span class="dot" style="background:${f.color}"></span>${f.label} <span style="opacity:.55">${ch.formCounts?.[f.key] || 0}</span></button>`
           )
@@ -544,7 +604,7 @@
       <div class="network-wrap">
         <canvas id="network"></canvas>
         <div class="network-tools" id="netForms">
-          ${state.atlas.meta.forms
+          ${state.meta.forms
             .map((f) => `<button class="form-chip active" data-form="${f.key}"><span class="dot" style="background:${f.color}"></span>${f.label}</button>`)
             .join("")}
         </div>
@@ -682,7 +742,7 @@
       if (!rafId) rafId = requestAnimationFrame(animate);
     }
 
-    const activeForms = new Set(state.atlas.meta.forms.map((f) => f.key));
+    const activeForms = new Set(state.meta.forms.map((f) => f.key));
     const showForm = (k) => activeForms.has(k);
     let hover = null;
 
@@ -947,7 +1007,7 @@
 
   /* ---------------- matrix ---------------- */
   function renderMatrix() {
-    const forms = state.atlas.meta.forms;
+    const forms = state.meta.forms;
     const rows = state.chapters;
     const maxVal = Math.max(1, ...rows.flatMap((c) => forms.map((f) => c.formCounts?.[f.key] || 0)));
     $("#view").innerHTML = `
@@ -993,4 +1053,5 @@
     $("#view").innerHTML = `<div class="empty">数据加载失败：${esc(err.message)}<br/>请检查网络后重试（GitHub Pages 在部分网络下会间歇性重置）。<br/><br/><button class="small-btn" onclick="location.reload()">重新加载</button></div>`;
   });
 })();
+
 
